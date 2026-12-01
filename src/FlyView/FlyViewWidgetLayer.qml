@@ -93,6 +93,18 @@ Item {
         rallyPointController:   _rallyPointController
     }
 
+    BoatTelemetryStatus {
+        enabled: !QGroundControl.videoManager.fullScreen
+        vehicle: _root._activeVehicle
+        readonly property real leftInset: Math.max(toolStrip.leftEdgeTopInset, _root.parentToolInsets.leftEdgeTopInset)
+        readonly property real rightInset: Math.max(topRightPanel.rightEdgeTopInset,
+                                                    topRightColumnLayout.visible ? topRightColumnLayout.width : 0)
+        x: leftInset + _root._margins * 2
+        y: mapScale.visible ? mapScale.height + _root._margins * 2 : _root._margins
+        maximumWidth: Math.max(0, _root.width - leftInset - rightInset - _root._margins * 4)
+        z: QGroundControl.zOrderWidgets
+    }
+
     // Prevent the map's PinchHandler from stealing touch grabs from the joystick pads (issue #13450)
     Binding {
         target:   mapControl

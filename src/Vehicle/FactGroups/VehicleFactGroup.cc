@@ -78,6 +78,8 @@ void VehicleFactGroup::updateRCRSSI(uint8_t rssi)
 
 void VehicleFactGroup::handleMessage(Vehicle *vehicle, const mavlink_message_t &message)
 {
+    const bool controllerSample = vehicle == nullptr || !vehicle->boat() ||
+                                  (message.sysid == vehicle->id() && message.compid == vehicle->compId());
     switch (message.msgid) {
     case MAVLINK_MSG_ID_ATTITUDE:
         _handleAttitude(vehicle, message);
@@ -89,10 +91,14 @@ void VehicleFactGroup::handleMessage(Vehicle *vehicle, const mavlink_message_t &
         _handleAltitude(message);
         break;
     case MAVLINK_MSG_ID_VFR_HUD:
-        _handleVfrHud(message, vehicle);
+        if (controllerSample) {
+            _handleVfrHud(message, vehicle);
+        }
         break;
     case MAVLINK_MSG_ID_NAV_CONTROLLER_OUTPUT:
-        _handleNavControllerOutput(message);
+        if (controllerSample) {
+            _handleNavControllerOutput(message, vehicle);
+        }
         break;
     case MAVLINK_MSG_ID_RAW_IMU:
         _handleRawImuTemp(message);
@@ -143,6 +149,7 @@ void VehicleFactGroup::_handleAttitude(Vehicle *vehicle, const mavlink_message_t
 
     mavlink_attitude_t attitude{};
     mavlink_msg_attitude_decode(&message, &attitude);
+    vehicle->recordBoatTelemetry(message.msgid);
 
     _handleAttitudeWorker(attitude.roll, attitude.pitch, attitude.yaw);
 
@@ -170,6 +177,7 @@ void VehicleFactGroup::_handleAttitudeQuaternion(Vehicle *vehicle, const mavlink
     }
 
     _receivingAttitudeQuaternion = true;
+    vehicle->recordBoatTelemetry(message.msgid);
 
     mavlink_attitude_quaternion_t attitudeQuaternion{};
     mavlink_msg_attitude_quaternion_decode(&message, &attitudeQuaternion);
@@ -213,8 +221,11 @@ void VehicleFactGroup::_handleAttitudeQuaternion(Vehicle *vehicle, const mavlink
     _setTelemetryAvailable(true);
 }
 
-void VehicleFactGroup::_handleNavControllerOutput(const mavlink_message_t &message)
+void VehicleFactGroup::_handleNavControllerOutput(const mavlink_message_t& message, Vehicle* vehicle)
 {
+    if (vehicle != nullptr) {
+        vehicle->recordBoatTelemetry(message.msgid);
+    }
     mavlink_nav_controller_output_t navControllerOutput{};
     mavlink_msg_nav_controller_output_decode(&message, &navControllerOutput);
 
@@ -226,8 +237,11 @@ void VehicleFactGroup::_handleNavControllerOutput(const mavlink_message_t &messa
     _setTelemetryAvailable(true);
 }
 
-void VehicleFactGroup::_handleVfrHud(const mavlink_message_t& message, const Vehicle* vehicle)
+void VehicleFactGroup::_handleVfrHud(const mavlink_message_t& message, Vehicle* vehicle)
 {
+    if (vehicle != nullptr) {
+        vehicle->recordBoatTelemetry(message.msgid);
+    }
     mavlink_vfr_hud_t vfrHud{};
     mavlink_msg_vfr_hud_decode(&message, &vfrHud);
 

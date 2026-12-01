@@ -7,9 +7,16 @@
 
 void VehicleGPS2FactGroup::handleMessage(Vehicle *vehicle, const mavlink_message_t &message)
 {
+    if (message.msgid == MAVLINK_MSG_ID_GPS2_RAW && vehicle != nullptr && vehicle->boat() &&
+        (message.sysid != vehicle->id() || message.compid != vehicle->compId())) {
+        return;
+    }
     switch (message.msgid) {
     case MAVLINK_MSG_ID_GPS2_RAW:
         _handleGps2Raw(message, vehicle);
+        if (vehicle != nullptr) {
+            vehicle->recordBoatTelemetry(message.msgid);
+        }
         break;
     case MAVLINK_MSG_ID_GNSS_INTEGRITY:
         _handleGnssIntegrity(message);
@@ -21,6 +28,8 @@ void VehicleGPS2FactGroup::handleMessage(Vehicle *vehicle, const mavlink_message
 
 void VehicleGPS2FactGroup::_handleGps2Raw(const mavlink_message_t &message, const Vehicle* vehicle)
 {
+    _positionFromRawGps = true;
+    _dilutionFromRawGps = true;
     mavlink_gps2_raw_t gps2Raw{};
     mavlink_msg_gps2_raw_decode(&message, &gps2Raw);
 

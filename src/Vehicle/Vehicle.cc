@@ -84,6 +84,7 @@
 #endif
 
 #include <QtCore/QDateTime>
+#include <algorithm>
 
 QGC_LOGGING_CATEGORY(VehicleLog, "Vehicle.Vehicle")
 
@@ -382,6 +383,9 @@ void Vehicle::_commonInit(LinkInterface* link)
     _gimbalController = new GimbalController(this);
     _vehicleSupports = new VehicleSupports(this);
 
+    _boatTelemetryTimer.setInterval(250);
+    connect(&_boatTelemetryTimer, &QTimer::timeout, this,
+            [this]() { _expireBoatTelemetry(_boatTelemetryClock.elapsed()); });
     _resetBoatTelemetry();
     connect(this, &Vehicle::vehicleTypeChanged, this, &Vehicle::_resetBoatTelemetry);
     connect(_vehicleLinkManager, &VehicleLinkManager::communicationLostChanged, this, [this](bool lost) {
@@ -852,7 +856,7 @@ void Vehicle::_handleCameraImageCaptured(const mavlink_message_t& message)
 // TODO: VehicleFactGroup
 void Vehicle::_handleGpsRawInt(mavlink_message_t& message)
 {
-    if (message.compid != _defaultComponentId) {
+    if (message.compid != _defaultComponentId || (boat() && message.sysid != id())) {
         return;
     }
 
@@ -860,6 +864,14 @@ void Vehicle::_handleGpsRawInt(mavlink_message_t& message)
     mavlink_msg_gps_raw_int_decode(&message, &gpsRawInt);
 
     _gpsRawIntMessageAvailable = true;
+
+    if (boat() && !_globalPositionIntMessageAvailable) {
+        const QGeoCoordinate position(gpsRawInt.lat / 1e7, gpsRawInt.lon / 1e7);
+        if (gpsRawInt.fix_type < GPS_FIX_TYPE_3D_FIX || gpsRawInt.fix_type > GPS_FIX_TYPE_PPP || !position.isValid()) {
+            _invalidateBoatPosition();
+            return;
+        }
+    }
 
     if (gpsRawInt.fix_type >= GPS_FIX_TYPE_3D_FIX) {
         if (!_globalPositionIntMessageAvailable) {
@@ -879,7 +891,7 @@ void Vehicle::_handleGpsRawInt(mavlink_message_t& message)
 // TODO: VehicleFactGroup
 void Vehicle::_handleGlobalPositionInt(mavlink_message_t& message)
 {
-    if (message.compid != _defaultComponentId) {
+    if (message.compid != _defaultComponentId || (boat() && message.sysid != id())) {
         return;
     }
 
@@ -893,7 +905,14 @@ void Vehicle::_handleGlobalPositionInt(mavlink_message_t& message)
 
     // ArduPilot sends bogus GLOBAL_POSITION_INT messages with lat/lat 0/0 even when it has no gps signal
     // Apparently, this is in order to transport relative altitude information.
+    if (boat() && !QGeoCoordinate(globalPositionInt.lat / 1e7, globalPositionInt.lon / 1e7).isValid()) {
+        _invalidateBoatPosition();
+        return;
+    }
     if (globalPositionInt.lat == 0 && globalPositionInt.lon == 0) {
+        if (boat()) {
+            _invalidateBoatPosition();
+        }
         return;
     }
 
@@ -2670,6 +2689,15 @@ bool Vehicle::autoDisarm()
 
 void Vehicle::_resetBoatTelemetry()
 {
+    _boatTelemetryTimer.stop();
+    _boatTelemetryClock.start();
+    _boatTelemetryReceived.fill(-1);
+    const bool hadExpired =
+        std::any_of(_boatTelemetryExpired.cbegin(), _boatTelemetryExpired.cend(), [](bool value) { return value; });
+    _boatTelemetryExpired.fill(false);
+    if (hadExpired) {
+        emit staleBoatTelemetryChanged();
+    }
     if (!boat()) {
         return;
     }
@@ -2679,8 +2707,9 @@ void Vehicle::_resetBoatTelemetry()
     _globalPositionIntMessageAvailable = false;
     _gpsRawIntMessageAvailable = false;
     _resetAttitudeSource();
-    for (Fact* fact : {heading(), groundSpeed(), distanceToNextWP(), timeToHome(),
-                      _gpsFactGroup->courseOverGround(), _gps2FactGroup->courseOverGround()}) {
+    for (Fact* fact :
+         {roll(), pitch(), heading(), rollRate(), pitchRate(), yawRate(), groundSpeed(), distanceToNextWP(),
+          timeToHome(), _gpsFactGroup->courseOverGround(), _gps2FactGroup->courseOverGround()}) {
         fact->setRawValue(qQNaN());
     }
     _updateDistanceHeadingHome();
@@ -2690,7 +2719,124 @@ void Vehicle::_refreshBoatCoordinate()
 {
     if (boat()) {
         _boatCoordinateAvailable = coordinate().isValid();
+        recordBoatTelemetry(MAVLINK_MSG_ID_GLOBAL_POSITION_INT);
         _updateDistanceHeadingHome();
+    }
+}
+
+QStringList Vehicle::staleBoatTelemetry() const
+{
+    QStringList result;
+    if (boat()) {
+        const QStringList names{tr("Attitude"), tr("Position"), tr("Ground speed"),
+                                tr("GPS"),      tr("GPS 2"),    tr("Mission navigation")};
+        for (size_t index = 0; index < _boatStreamCount; ++index) {
+            if (_boatTelemetryExpired[index]) {
+                result.append(names.at(static_cast<qsizetype>(index)));
+            }
+        }
+    }
+    return result;
+}
+
+void Vehicle::recordBoatTelemetry(uint32_t messageId)
+{
+    if (!boat()) {
+        return;
+    }
+    BoatTelemetryStream stream;
+    switch (messageId) {
+        case MAVLINK_MSG_ID_ATTITUDE:
+        case MAVLINK_MSG_ID_ATTITUDE_QUATERNION:
+            stream = BoatTelemetryStream::Attitude;
+            break;
+        case MAVLINK_MSG_ID_GLOBAL_POSITION_INT:
+            stream = BoatTelemetryStream::Position;
+            break;
+        case MAVLINK_MSG_ID_VFR_HUD:
+            stream = BoatTelemetryStream::Speed;
+            break;
+        case MAVLINK_MSG_ID_GPS_RAW_INT:
+            stream = BoatTelemetryStream::Gps;
+            break;
+        case MAVLINK_MSG_ID_GPS2_RAW:
+            stream = BoatTelemetryStream::Gps2;
+            break;
+        case MAVLINK_MSG_ID_NAV_CONTROLLER_OUTPUT:
+            stream = BoatTelemetryStream::Navigation;
+            break;
+        default:
+            return;
+    }
+    const size_t index = static_cast<size_t>(stream);
+    _boatTelemetryReceived[index] = _boatTelemetryClock.elapsed();
+    if (_boatTelemetryExpired[index]) {
+        _boatTelemetryExpired[index] = false;
+        emit staleBoatTelemetryChanged();
+    }
+    if (!_boatTelemetryTimer.isActive()) {
+        _boatTelemetryTimer.start();
+    }
+}
+
+void Vehicle::_invalidateBoatPosition()
+{
+    // Preserve the last map coordinate while excluding it from live navigation calculations.
+    _boatCoordinateAvailable = false;
+    _globalPositionIntMessageAvailable = false;
+    _gpsRawIntMessageAvailable = false;
+    _updateDistanceHeadingHome();
+    headingToNextWP()->setRawValue(qQNaN());
+}
+
+void Vehicle::_expireBoatTelemetry(qint64 nowMsecs)
+{
+    if (!boat()) {
+        return;
+    }
+    // Development display policy agreed with the operator; these are not firmware failsafe limits.
+    static constexpr std::array<qint64, _boatStreamCount> timeoutMsecs{{2000, 3000, 3000, 5000, 5000, 5000}};
+    bool changed = false;
+    for (size_t index = 0; index < _boatStreamCount; ++index) {
+        if (_boatTelemetryReceived[index] < 0 || nowMsecs - _boatTelemetryReceived[index] < timeoutMsecs[index]) {
+            continue;
+        }
+        _boatTelemetryReceived[index] = -1;
+        _boatTelemetryExpired[index] = true;
+        changed = true;
+        switch (static_cast<BoatTelemetryStream>(index)) {
+            case BoatTelemetryStream::Attitude:
+                _resetAttitudeSource();
+                for (Fact* fact : {roll(), pitch(), heading(), rollRate(), pitchRate(), yawRate()}) {
+                    fact->setRawValue(qQNaN());
+                }
+                break;
+            case BoatTelemetryStream::Position:
+                _invalidateBoatPosition();
+                break;
+            case BoatTelemetryStream::Speed:
+                groundSpeed()->setRawValue(qQNaN());
+                break;
+            case BoatTelemetryStream::Gps:
+                _gpsFactGroup->invalidateBoatTelemetry();
+                break;
+            case BoatTelemetryStream::Gps2:
+                _gps2FactGroup->invalidateBoatTelemetry();
+                break;
+            case BoatTelemetryStream::Navigation:
+                distanceToNextWP()->setRawValue(qQNaN());
+                headingToNextWP()->setRawValue(qQNaN());
+                break;
+            case BoatTelemetryStream::Count:
+                break;
+        }
+    }
+    if (changed) {
+        emit staleBoatTelemetryChanged();
+    }
+    if (std::all_of(_boatTelemetryReceived.cbegin(), _boatTelemetryReceived.cend(),
+                    [](qint64 value) { return value < 0; })) {
+        _boatTelemetryTimer.stop();
     }
 }
 
@@ -2714,6 +2860,11 @@ void Vehicle::_updateDistanceHeadingHome()
 
 void Vehicle::_updateHeadingToNextWP()
 {
+    if (boat() &&
+        (!_boatCoordinateAvailable || _boatTelemetryExpired[static_cast<size_t>(BoatTelemetryStream::Navigation)])) {
+        headingToNextWP()->setRawValue(qQNaN());
+        return;
+    }
     const int currentIndex = _missionManager->currentIndex();
     QList<MissionItem*> llist = _missionManager->missionItems();
 

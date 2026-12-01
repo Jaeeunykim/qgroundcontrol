@@ -46,6 +46,8 @@ public:
 
     // Overrides from FactGroup
     void handleMessage(Vehicle *vehicle, const mavlink_message_t &message) override;
+    /// Clear fields supplied by the Boat GPS stream; independent integrity messages are preserved.
+    void invalidateBoatTelemetry();
 
 signals:
     void gnssIntegrityReceived();
@@ -76,4 +78,6 @@ protected:
     Fact _postProcessingQualityFact = Fact(0, QStringLiteral("postProcessingQuality"), FactMetaData::valueTypeUint8);
 
     uint8_t _gnssIntegrityId {};
+    bool _positionFromRawGps = false;
+    bool _dilutionFromRawGps = false;
 };

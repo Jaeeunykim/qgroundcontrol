@@ -45,9 +45,16 @@ VehicleGPSFactGroup::VehicleGPSFactGroup(QObject *parent)
 
 void VehicleGPSFactGroup::handleMessage(Vehicle *vehicle, const mavlink_message_t &message)
 {
+    if (message.msgid == MAVLINK_MSG_ID_GPS_RAW_INT && vehicle != nullptr && vehicle->boat() &&
+        (message.sysid != vehicle->id() || message.compid != vehicle->compId())) {
+        return;
+    }
     switch (message.msgid) {
     case MAVLINK_MSG_ID_GPS_RAW_INT:
         _handleGpsRawInt(message, vehicle);
+        if (vehicle != nullptr) {
+            vehicle->recordBoatTelemetry(message.msgid);
+        }
         break;
     case MAVLINK_MSG_ID_HIGH_LATENCY:
         _handleHighLatency(message);
@@ -63,6 +70,24 @@ void VehicleGPSFactGroup::handleMessage(Vehicle *vehicle, const mavlink_message_
     }
 }
 
+void VehicleGPSFactGroup::invalidateBoatTelemetry()
+{
+    for (Fact* fact : {courseOverGround(), yaw()}) {
+        fact->setRawValue(qQNaN());
+    }
+    if (_positionFromRawGps) {
+        lat()->setRawValue(qQNaN());
+        lon()->setRawValue(qQNaN());
+        mgrs()->setRawValue(QString());
+    }
+    if (_dilutionFromRawGps) {
+        hdop()->setRawValue(qQNaN());
+        vdop()->setRawValue(qQNaN());
+    }
+    count()->setRawValue(0);
+    lock()->setRawValue(GPS_FIX_TYPE_NO_GPS);
+}
+
 void VehicleGPSFactGroup::_setCourseOverGround(uint16_t course, uint8_t fixType, const Vehicle* vehicle)
 {
     bool valid = course != UINT16_MAX;
@@ -75,6 +100,8 @@ void VehicleGPSFactGroup::_setCourseOverGround(uint16_t course, uint8_t fixType,
 
 void VehicleGPSFactGroup::_handleGpsRawInt(const mavlink_message_t &message, const Vehicle* vehicle)
 {
+    _positionFromRawGps = true;
+    _dilutionFromRawGps = true;
     mavlink_gps_raw_int_t gpsRawInt{};
     mavlink_msg_gps_raw_int_decode(&message, &gpsRawInt);
 
@@ -93,6 +120,7 @@ void VehicleGPSFactGroup::_handleGpsRawInt(const mavlink_message_t &message, con
 
 void VehicleGPSFactGroup::_handleHighLatency(const mavlink_message_t &message)
 {
+    _positionFromRawGps = false;
     mavlink_high_latency_t highLatency{};
     mavlink_msg_high_latency_decode(&message, &highLatency);
 
@@ -106,6 +134,8 @@ void VehicleGPSFactGroup::_handleHighLatency(const mavlink_message_t &message)
 
 void VehicleGPSFactGroup::_handleHighLatency2(const mavlink_message_t &message)
 {
+    _positionFromRawGps = false;
+    _dilutionFromRawGps = false;
     mavlink_high_latency2_t highLatency2{};
     mavlink_msg_high_latency2_decode(&message, &highLatency2);
 

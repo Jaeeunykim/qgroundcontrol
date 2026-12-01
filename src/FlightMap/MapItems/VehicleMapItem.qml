@@ -13,6 +13,7 @@ MapQuickItem {
     property var    map
     property double heading:        vehicle ? vehicle.heading.value : Number.NaN    ///< Vehicle heading, NAN for none
     property real   size:           ScreenTools.defaultFontPixelHeight * 3          /// Default size for icon, most usage overrides this
+    readonly property bool _boatHeadingUnavailable: vehicle ? vehicle.boat && !isFinite(heading) : false
 
     anchorPoint.x:  vehicleItem.width  / 2
     anchorPoint.y:  vehicleItem.height / 2
@@ -92,6 +93,8 @@ MapQuickItem {
 
         Image {
             id:                 vehicleIcon
+            objectName:         "vehicleHeadingIcon"
+            visible:            !_root._boatHeadingUnavailable
             source:             vehicle ? vehicle.vehicleImageOpaque : ""
             mipmap:             true
             width:              _root.size
@@ -101,6 +104,26 @@ MapQuickItem {
                 origin.x:       vehicleIcon.width  / 2
                 origin.y:       vehicleIcon.height / 2
                 angle:          isNaN(heading) ? 0 : heading
+            }
+        }
+
+        Rectangle {
+            objectName: "boatPositionWithoutHeading"
+            anchors.centerIn: parent
+            width: _root.size * 0.6
+            height: width
+            radius: width / 2
+            visible: _root._boatHeadingUnavailable
+            color: QGroundControl.globalPalette.mapIndicator
+            border.color: QGroundControl.globalPalette.text
+            border.width: 2
+
+            QGCLabel {
+                anchors.centerIn: parent
+                text: "?"
+                color: QGroundControl.globalPalette.text
+                font.bold: true
+                Accessible.name: qsTr("Boat position; heading unavailable")
             }
         }
 

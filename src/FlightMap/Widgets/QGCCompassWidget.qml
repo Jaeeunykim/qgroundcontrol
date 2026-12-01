@@ -25,11 +25,18 @@ Rectangle {
     property real _groundSpeed:                 vehicle ? vehicle.groundSpeed.rawValue : 0
     property real _headingToNextWP:             vehicle ? vehicle.headingToNextWP.rawValue : 0
     property real _courseOverGround:            vehicle ? vehicle.gps.courseOverGround.rawValue : 0
+    readonly property bool _boat:              vehicle ? vehicle.boat : false
+    readonly property bool _headingAvailable:  !_boat || isFinite(_heading)
+    readonly property real _rotationHeading:   _headingAvailable ? _heading : 0
     property var  _flyViewSettings:             QGroundControl.settingsManager.flyViewSettings
     property bool _showAdditionalIndicators:    _flyViewSettings.showAdditionalIndicatorsCompass.value && !usedByMultipleVehicleList
     property bool _lockNoseUpCompass:           _flyViewSettings.lockNoseUpCompass.value && !usedByMultipleVehicleList
 
     function showCOG(){
+        if (_boat && (!isFinite(_groundSpeed) || !isFinite(_courseOverGround) ||
+                      (_lockNoseUpCompass && !_headingAvailable))) {
+            return false
+        }
         if (_groundSpeed < 0.5) {
             return false
         } else{
@@ -38,11 +45,13 @@ Rectangle {
     }
 
     function showHeadingHome() {
-        return vehicle && _showAdditionalIndicators && !isNaN(_headingToHome)
+        return vehicle && _showAdditionalIndicators && !isNaN(_headingToHome) &&
+                (!_boat || (isFinite(_headingToHome) && (!_lockNoseUpCompass || _headingAvailable)))
     }
 
     function showHeadingToNextWP() {
-        return vehicle && _showAdditionalIndicators && !isNaN(_headingToNextWP)
+        return vehicle && _showAdditionalIndicators && !isNaN(_headingToNextWP) &&
+                (!_boat || (isFinite(_headingToNextWP) && (!_lockNoseUpCompass || _headingAvailable)))
     }
 
     function translateCenterToAngleX(radius, angle) {
@@ -57,8 +66,9 @@ Rectangle {
 
     Item {
         id:             rotationParent
+        objectName:     "compassRotation"
         anchors.fill:   parent
-        rotation:           _lockNoseUpCompass ? -_heading : 0
+        rotation:           root._lockNoseUpCompass ? -root._rotationHeading : 0
 
         CompassDial {
             anchors.fill:   parent
@@ -66,31 +76,35 @@ Rectangle {
         }
 
         CompassHeadingIndicator {
+            objectName:     "compassHeadingPointer"
             compassSize:    size
-            heading:        _heading
+            heading:        root._rotationHeading
+            visible:        root._headingAvailable
             simplified:     usedByMultipleVehicleList
         }
 
         Image {
             id:                 cogPointer
+            objectName:         "compassCoursePointer"
             source:             "/qmlimages/cOGPointer.svg"
             mipmap:             true
             fillMode:           Image.PreserveAspectFit
             anchors.fill:       parent
             sourceSize.height:  parent.height
             visible:            showCOG()
-            rotation:           _courseOverGround
+            rotation:           root._boat && !isFinite(root._courseOverGround) ? 0 : root._courseOverGround
         }
 
         Image {
             id:                 nextWPPointer
+            objectName:         "compassWaypointPointer"
             source:             "/qmlimages/compassDottedLine.svg"
             mipmap:             true
             fillMode:           Image.PreserveAspectFit
             anchors.fill:       parent
             sourceSize.height:  parent.height
             visible:            showHeadingToNextWP()
-            rotation:           _headingToNextWP
+            rotation:           root._boat && !isFinite(root._headingToNextWP) ? 0 : root._headingToNextWP
         }
 
         // Launch location indicator
@@ -108,7 +122,7 @@ Rectangle {
                 font.bold:          true
                 color:              qgcPal.text
                 anchors.centerIn:   parent
-                rotation:           _lockNoseUpCompass ? _heading : 0
+                rotation:           root._lockNoseUpCompass ? root._rotationHeading : 0
             }
 
             transform: Translate {
@@ -122,9 +136,11 @@ Rectangle {
     }
 
     QGCLabel {
+        objectName:                 "compassHeadingText"
         anchors.horizontalCenter:   parent.horizontalCenter
         y:                          size * 0.74
-        text:                       vehicle && !usedByMultipleVehicleList ? _heading.toFixed(0) + "°" : ""
+        text:                       root.vehicle && !root.usedByMultipleVehicleList ? (root._headingAvailable ? root._heading.toFixed(0) + "°" : "—") : ""
+        Accessible.name:            root._headingAvailable ? text : qsTr("Heading unavailable")
         horizontalAlignment:        Text.AlignHCenter
     }
 }

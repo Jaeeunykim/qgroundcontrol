@@ -37,8 +37,8 @@ P3 basic mission planning, ground-speed editing, and altitude UI adaptations are
 **`feat/boat-mission-planning`**, with local automated coverage. P4 basic presentation and layout
 preservation, distinct Heading/GPS COG, and initial/invalid telemetry handling are implemented on
 **`feat/boat-ui`**. Boat telemetry invalidation on total communication loss and per-stream recovery
-are implemented on **`feat/boat-link-recovery`**; source freshness policies, remaining operational UI,
-and P5 remain pending.
+are implemented on **`feat/boat-link-recovery`**; a development receive-expiry profile and unavailable-heading map/compass presentation are also implemented.
+Source-age contracts, measured timeout tuning, hardware/platform acceptance, and P5 remain pending.
 These changes have not been accepted upstream.
 The first integration target is **PX4/Pixhawk ↔ MAVLink ↔ QGC**.
 Boat support must remain independent of the vessel's onboard equipment, including badaMux.
@@ -54,7 +54,8 @@ Boat support must remain independent of the vessel's onboard equipment, includin
 - [x] Validate Boat GPS/GPS2 course against fix state, angle domain, and sentinel values while preserving valid zero (P4 COG validity).
 - [x] Clear Boat attitude facts for unusable quaternions while preserving valid north headings and existing aircraft behavior (P4 attitude validity).
 - [x] Center PX4 Boat virtual-stick throttle through the firmware plugin; validate other vehicle/firmware encodings and physical-sender isolation (see [neutral mapping tests](docs/development/boat/P4_NEUTRAL_TESTING.md)).
-- [ ] Complete source freshness/expiry, remaining telemetry validity, physical manual-control, vessel-specific checklist, and platform acceptance work (P4).
+- [x] Implement the approved development receive-expiry profile, per-stream recovery, and unavailable-heading map/compass presentation (see [P4 freshness tests](docs/development/boat/P4_FRESHNESS_TESTING.md)).
+- [ ] Complete source-age/validity contracts, measured timeout tuning, physical manual-control, vessel-specific checklist, and platform acceptance work (P4).
 - [ ] Verify missing/stale telemetry, disconnect/reconnect, and Rover/aircraft compatibility.
 - [ ] Prepare focused upstream PRs with tests, UI evidence, and documented limitations.
 

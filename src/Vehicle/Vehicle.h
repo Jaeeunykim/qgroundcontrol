@@ -109,6 +109,7 @@ class Vehicle : public VehicleFactGroup, public VehicleTypes
 #ifdef QGC_UNITTEST_BUILD
     friend class SendMavCommandWithSignallingTest;  // Unit test
     friend class BoatNavigationTest;                // Unit test
+    friend class BoatTelemetryFreshnessTest;        // Unit test
     friend class SendMavCommandWithHandlerTest;     // Unit test
     friend class RequestMessageTest;                // Unit test
     friend class RetryableRequestMessageStateTest;  // Unit test
@@ -170,6 +171,7 @@ public:
     Q_PROPERTY(bool                 vtol                        READ vtol                                                           NOTIFY vehicleTypeChanged)
     Q_PROPERTY(bool                 rover                       READ rover                                                          NOTIFY vehicleTypeChanged)
     Q_PROPERTY(bool boat READ boat NOTIFY vehicleTypeChanged)
+    Q_PROPERTY(QStringList staleBoatTelemetry READ staleBoatTelemetry NOTIFY staleBoatTelemetryChanged)
     Q_PROPERTY(bool                 sub                         READ sub                                                            NOTIFY vehicleTypeChanged)
     Q_PROPERTY(VehicleSupports*     supports                    READ supports                                                       CONSTANT)
     Q_PROPERTY(QString              prearmError                 READ prearmError                WRITE setPrearmError                NOTIFY prearmErrorChanged)
@@ -471,6 +473,10 @@ public:
     bool rover() const;
     /// Boat-specific identity; rover() remains true for the shared ground-vehicle behavior.
     bool boat() const;
+    QStringList staleBoatTelemetry() const;
+
+    /// Internal receive notification, called only after the owning message handler accepts a sample.
+    void recordBoatTelemetry(uint32_t messageId);
     bool sub() const;
     bool spacecraft() const;
 
@@ -789,6 +795,7 @@ signals:
     void haveMRSpeedLimChanged          ();
     void haveFWSpeedLimChanged          ();
     void hasGripperChanged              ();
+    void staleBoatTelemetryChanged();
 
     void firmwareVersionChanged         ();
     void firmwareCustomVersionChanged   ();
@@ -849,6 +856,8 @@ private slots:
     void _updateDistanceHeadingHome         ();
     void _resetBoatTelemetry               ();
     void _refreshBoatCoordinate            ();
+    void _invalidateBoatPosition();
+    void _expireBoatTelemetry(qint64 nowMsecs);
     void _updateMissionItemIndex            ();
     void _updateHeadingToNextWP             ();
     void _updateDistanceHeadingGCS          ();
@@ -936,6 +945,21 @@ private:
     QGeoCoordinate  _homePosition;
     QGeoCoordinate  _armedPosition;
     bool            _boatCoordinateAvailable = false;
+    enum class BoatTelemetryStream
+    {
+        Attitude,
+        Position,
+        Speed,
+        Gps,
+        Gps2,
+        Navigation,
+        Count
+    };
+    static constexpr size_t _boatStreamCount = static_cast<size_t>(BoatTelemetryStream::Count);
+    std::array<qint64, _boatStreamCount> _boatTelemetryReceived{{-1, -1, -1, -1, -1, -1}};
+    std::array<bool, _boatStreamCount> _boatTelemetryExpired{};
+    QElapsedTimer _boatTelemetryClock;
+    QTimer _boatTelemetryTimer;
 
     qreal           _initialGCSPressure = 0.;
     qreal           _initialGCSTemperature = 0.;

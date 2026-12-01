@@ -263,3 +263,8 @@ ctest --test-dir build/boat-p3 --output-on-failure --parallel 2 \
 FirmwarePlugin을 통해 PX4 Boat의 중심 스틱을 MANUAL_CONTROL.z 500으로 변환한다.
 기존 펌웨어·기체·물리 입력 보존과 실제 UDP SITL 검증의 범위·결과는
 [중립 매핑·SITL 검증 기록](P4_NEUTRAL_TESTING.md)을 따른다.
+
+## 개별 수신 만료·방향 미확인 표시 — 2026-12-01
+
+전체 링크 단절과 별개로 선택 stream의 수신 만료·복구 및 방위 미확인 compass/map 표시를 보완한다.
+사용자 승인 개발 프로필과 검증 범위는 [수신 만료 테스트 기록](P4_FRESHNESS_TESTING.md)을 따른다.
