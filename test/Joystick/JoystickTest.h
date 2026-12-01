@@ -49,6 +49,8 @@ private slots:
     // Calibration tests
     void _calibrationDataTest();
     void _adjustRangeTest();
+    void _throttleMapping_data();
+    void _throttleMapping();
     void _adjustRangeToRcOverridePwmTest();
 
     // Error handling tests

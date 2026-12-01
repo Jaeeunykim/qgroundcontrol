@@ -932,6 +932,22 @@ uint16_t Joystick::_adjustRangeToRcOverridePwm(int value, const AxisCalibration_
     return static_cast<uint16_t>(std::lround(std::clamp(pwmValue, 1000.0f, 2000.0f)));
 }
 
+float Joystick::_adjustThrottle(float throttle, Vehicle* vehicle, bool centerZero, bool negativeThrust) const
+{
+    if (vehicle == nullptr) {
+        return 0.0F;
+    }
+    const bool centered = centerZero && vehicle->supports()->throttleModeCenterZero();
+    if (centered) {
+        if (!vehicle->supports()->negativeThrust() || !negativeThrust) {
+            throttle = std::max(0.0F, throttle);
+        }
+    } else {
+        throttle = (throttle + 1.0F) / 2.0F;
+    }
+    return vehicle->firmwarePlugin()->adjustJoystickThrottle(vehicle, throttle, centered);
+}
+
 void Joystick::_handleAxis()
 {
     const int axisDelay = static_cast<int>(1000.0 / _joystickSettings.axisFrequencyHz()->rawValue().toDouble());
@@ -1126,13 +1142,7 @@ void Joystick::_handleAxis()
         }
 
         // Adjust throttle to 0:1 range
-        if (throttleModeCenterZero && vehicle->supports()->throttleModeCenterZero()) {
-            if (!vehicle->supports()->negativeThrust() || !negativeThrust) {
-                throttle = std::max(0.0f, throttle);
-            }
-        } else {
-            throttle = (throttle + 1.0f) / 2.0f;
-        }
+        throttle = _adjustThrottle(throttle, vehicle, throttleModeCenterZero, negativeThrust);
 
         if (additionalAxesFunctionIsManualControl) {
             qCDebug(JoystickVerboseLog)

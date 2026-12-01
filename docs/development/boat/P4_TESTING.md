@@ -268,3 +268,9 @@ FirmwarePlugin을 통해 PX4 Boat의 중심 스틱을 MANUAL_CONTROL.z 500으로
 
 전체 링크 단절과 별개로 선택 stream의 수신 만료·복구 및 방위 미확인 compass/map 표시를 보완한다.
 사용자 승인 개발 프로필과 검증 범위는 [수신 만료 테스트 기록](P4_FRESHNESS_TESTING.md)을 따른다.
+
+## PX4 Boat 물리 입력 중립 보완 — 2026-12-01
+
+물리 조이스틱의 중앙 0 모드에서도 PX4 Boat 중립이 z 500이 되도록 펌웨어 hook을 추가한다.
+전체 범위 모드·다른 기체/펌웨어·공통 송신기·가상 입력 값은 보존한다.
+중앙 0 모드의 후진 제한과 USB 장비 시험 범위는 [별도 검증 기록](P4_PHYSICAL_JOYSTICK_TESTING.md)을 따른다.

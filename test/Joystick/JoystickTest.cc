@@ -1,13 +1,14 @@
 #include "JoystickTest.h"
 
+#include <QtCore/QPointer>
+#include <QtCore/QRegularExpression>
+#include <QtCore/QSettings>
+
 #include "Joystick.h"
 #include "JoystickSDL.h"
 #include "MockJoystick.h"
 #include "SDLJoystick.h"
-
-#include <QtCore/QPointer>
-#include <QtCore/QRegularExpression>
-#include <QtCore/QSettings>
+#include "Vehicle.h"
 
 void JoystickTest::initTestCase()
 {
@@ -362,6 +363,48 @@ void JoystickTest::_calibrationDataTest()
         QCOMPARE(axisCal.deadband, 500 + axis * 50);
         QCOMPARE(axisCal.reversed, (axis % 2 == 0));
     }
+}
+
+void JoystickTest::_throttleMapping_data()
+{
+    QTest::addColumn<int>("firmware");
+    QTest::addColumn<int>("type");
+    for (const auto firmware : {MAV_AUTOPILOT_PX4, MAV_AUTOPILOT_ARDUPILOTMEGA, MAV_AUTOPILOT_GENERIC}) {
+        for (const auto type : {MAV_TYPE_SURFACE_BOAT, MAV_TYPE_GROUND_ROVER, MAV_TYPE_QUADROTOR, MAV_TYPE_FIXED_WING,
+                                MAV_TYPE_VTOL_TILTROTOR, MAV_TYPE_SUBMARINE}) {
+            const auto name = QStringLiteral("fw%1-type%2").arg(firmware).arg(type).toLatin1();
+            QTest::newRow(name.constData()) << static_cast<int>(firmware) << static_cast<int>(type);
+        }
+    }
+}
+
+void JoystickTest::_throttleMapping()
+{
+    QFETCH(int, firmware);
+    QFETCH(int, type);
+    _mockJoystick.reset(MockJoystick::create(QStringLiteral("Boat throttle modes"), 6, 16, 1));
+    QVERIFY(_mockJoystick != nullptr && _mockJoystick->isValid());
+    Vehicle vehicle(static_cast<MAV_AUTOPILOT>(firmware), static_cast<MAV_TYPE>(type));
+    const bool px4Boat = firmware == MAV_AUTOPILOT_PX4 && type == MAV_TYPE_SURFACE_BOAT;
+    const bool signedThrottle = firmware != MAV_AUTOPILOT_GENERIC &&
+                                (type == MAV_TYPE_GROUND_ROVER || type == MAV_TYPE_SUBMARINE ||
+                                 (firmware == MAV_AUTOPILOT_ARDUPILOTMEGA && type == MAV_TYPE_SURFACE_BOAT));
+    const std::array<float, 5> inputs{{-1.0F, -0.5F, 0.0F, 0.5F, 1.0F}};
+    const std::array<float, 5> fullRange{{0.0F, 0.25F, 0.5F, 0.75F, 1.0F}};
+    const std::array<float, 5> positiveOnly{{0.0F, 0.0F, 0.0F, 0.5F, 1.0F}};
+    const std::array<float, 5> px4BoatCentered{{0.5F, 0.5F, 0.5F, 0.75F, 1.0F}};
+    for (const bool centered : {false, true}) {
+        for (const bool negative : {false, true}) {
+            const auto& expected = !centered                    ? fullRange
+                                   : px4Boat                    ? px4BoatCentered
+                                   : signedThrottle && negative ? inputs
+                                                                : positiveOnly;
+            for (size_t index = 0; index < inputs.size(); ++index) {
+                QCOMPARE(_mockJoystick->_adjustThrottle(inputs[index], &vehicle, centered, negative), expected[index]);
+            }
+        }
+    }
+    QCOMPARE(_mockJoystick->_adjustThrottle(0, nullptr, true, false), 0.0F);
 }
 
 void JoystickTest::_adjustRangeTest()

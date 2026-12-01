@@ -40,6 +40,9 @@ MANUAL_CONTROL.z  ---> PX4: z / 500 - 1
 
 변환은 FirmwarePlugin hook으로 분리하고 PX4 Boat에만 적용한다.
 ArduPilot Boat, Rover·항공기·Sub의 가상 입력과 물리 조이스틱 공통 송신 경로는 기존 값을 유지한다.
+
+2026-12-01 후속 변경은 물리 입력 정규화 단계의 PX4 Boat 중앙 0 모드만 보완한다.
+공통 송신기 분리는 유지하며 상세 범위는 [물리 조이스틱 검증 기록](P4_PHYSICAL_JOYSTICK_TESTING.md)을 따른다.
 QML 축 반전·배치·자동 복귀 설정과 `supportsNegativeThrust`는 변경하지 않는다.
 역추진 인코딩과 실제 추진계의 역추진 지원 여부는 별도 조건이다.
 

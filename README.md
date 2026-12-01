@@ -55,6 +55,7 @@ Boat support must remain independent of the vessel's onboard equipment, includin
 - [x] Clear Boat attitude facts for unusable quaternions while preserving valid north headings and existing aircraft behavior (P4 attitude validity).
 - [x] Center PX4 Boat virtual-stick throttle through the firmware plugin; validate other vehicle/firmware encodings and physical-sender isolation (see [neutral mapping tests](docs/development/boat/P4_NEUTRAL_TESTING.md)).
 - [x] Implement the approved development receive-expiry profile, per-stream recovery, and unavailable-heading map/compass presentation (see [P4 freshness tests](docs/development/boat/P4_FRESHNESS_TESTING.md)).
+- [x] Preserve PX4 Boat physical-stick neutral in center-zero mode with mode/firmware/vehicle regression coverage (see [physical joystick tests](docs/development/boat/P4_PHYSICAL_JOYSTICK_TESTING.md)).
 - [ ] Complete source-age/validity contracts, measured timeout tuning, physical manual-control, vessel-specific checklist, and platform acceptance work (P4).
 - [ ] Verify missing/stale telemetry, disconnect/reconnect, and Rover/aircraft compatibility.
 - [ ] Prepare focused upstream PRs with tests, UI evidence, and documented limitations.

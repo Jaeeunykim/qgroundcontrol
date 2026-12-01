@@ -62,6 +62,7 @@ public:
     uint32_t            highLatencyCustomModeTo32Bits   (uint16_t hlCustomMode) const override;
     bool                supportsNegativeThrust          (Vehicle* vehicle) const override;
     double virtualJoystickThrottle(const Vehicle* vehicle, double throttle) const override;
+    float adjustJoystickThrottle(const Vehicle* vehicle, float throttle, bool centerZero) const override;
     QString             getHobbsMeter                   (Vehicle* vehicle) const override;
     bool                hasGripper                      (const Vehicle* vehicle) const override;
     QVariant            expandedToolbarIndicatorSource  (const Vehicle* vehicle, const QString& indicatorName) const override;

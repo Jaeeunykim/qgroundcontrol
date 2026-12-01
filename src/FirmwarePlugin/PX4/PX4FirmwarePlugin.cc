@@ -731,6 +731,15 @@ double PX4FirmwarePlugin::virtualJoystickThrottle(const Vehicle* vehicle, double
     return FirmwarePlugin::virtualJoystickThrottle(vehicle, throttle);
 }
 
+float PX4FirmwarePlugin::adjustJoystickThrottle(const Vehicle* vehicle, float throttle, bool centerZero) const
+{
+    if (vehicle != nullptr && vehicle->boat() && centerZero) {
+        // PX4's neutral is z=500, including when the joystick's centre-zero mode clamps reverse input.
+        return (throttle + 1.0F) * 0.5F;
+    }
+    return FirmwarePlugin::adjustJoystickThrottle(vehicle, throttle, centerZero);
+}
+
 QString PX4FirmwarePlugin::getHobbsMeter(Vehicle* vehicle) const
 {
     static const char* HOOBS_HI = "LND_FLIGHT_T_HI";
